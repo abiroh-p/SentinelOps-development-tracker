@@ -7,8 +7,11 @@ import (
 	"github.com/abiroh-p/SentinelOps-development-tracker/internal/api"
 	"github.com/abiroh-p/SentinelOps-development-tracker/internal/asset"
 	"github.com/abiroh-p/SentinelOps-development-tracker/internal/detection/rules"
+	"github.com/abiroh-p/SentinelOps-development-tracker/internal/execution"
+	"github.com/abiroh-p/SentinelOps-development-tracker/internal/kube"
 	"github.com/abiroh-p/SentinelOps-development-tracker/internal/normalization"
 	"github.com/abiroh-p/SentinelOps-development-tracker/internal/policy"
+	"github.com/abiroh-p/SentinelOps-development-tracker/internal/response"
 	"github.com/abiroh-p/SentinelOps-development-tracker/internal/risk"
 	"github.com/abiroh-p/SentinelOps-development-tracker/internal/storage/postgres"
 	"github.com/abiroh-p/SentinelOps-development-tracker/internal/worker"
@@ -43,6 +46,12 @@ func run(logger *slog.Logger) error {
 	)
 
 	defer stop()
+
+	simulationCfg, err := loadSimulationConfig()
+
+	if err != nil {
+		return err
+	}
 
 	databaseURL := os.Getenv("DATABASE_URL")
 
@@ -230,6 +239,113 @@ func run(logger *slog.Logger) error {
 		"/",
 		application.Routes(),
 	)
+
+	if simulationCfg.Enabled {
+		planner, err := response.NewPlanner(
+			incidentRepository,
+			responsePolicy,
+			risk.ModelVersion,
+			assetRegistry.Version(),
+		)
+
+		if err != nil {
+			return fmt.Errorf(
+				"initialize simulation planner: %w", err,
+			)
+		}
+
+		verifier, err := kube.NewFromKubeconfig(
+			simulationCfg.Kubeconfig,
+			simulationCfg.Context,
+			kube.Binding{
+				ClusterID:          "sentinelops-lab",
+				SystemNamespaceUID: simulationCfg.ClusterUID,
+				AllowedNamespaces:  []string{"payments"},
+			},
+		)
+
+		if err != nil {
+			return fmt.Errorf(
+				"initialize read-only Kubernetes verifier failed",
+			)
+		}
+
+		controller, err := execution.NewController(
+			responseRepository,
+			planner,
+			verifier,
+			execution.Simulator{},
+		)
+
+		if err != nil {
+			return fmt.Errorf(
+				"initialize simulation controller: %w", err,
+			)
+		}
+
+		simulationRepository :=
+			postgres.NewSimulationJobRepository(pool)
+
+		simulationHandler, err := api.NewSimulationHandler(
+			simulationRepository,
+			os.Getenv("SENTINELOPS_ADMIN_TOKEN"),
+		)
+
+		if err != nil {
+			return fmt.Errorf(
+				"initialize simulation API: %w", err,
+			)
+		}
+
+		simulationWorker, err := worker.NewSimulationWorker(
+			simulationRepository,
+			controller,
+			simulationCfg.WorkerID,
+			logger,
+		)
+
+		if err != nil {
+			return fmt.Errorf(
+				"initialize simulation worker: %w", err,
+			)
+		}
+
+		simulationRoutes := simulationHandler.Routes()
+
+		mux.Handle(
+			"/api/v1/response-plans/{id}/simulations",
+			simulationRoutes,
+		)
+
+		mux.Handle(
+			"/api/v1/simulation-jobs/",
+			simulationRoutes,
+		)
+
+		simulationCtx, stopSimulation :=
+			context.WithCancel(ctx)
+
+		simulationDone := make(chan struct{})
+
+		go func() {
+			defer close(simulationDone)
+			simulationWorker.Run(simulationCtx)
+		}()
+
+		defer func() {
+			stopSimulation()
+			<-simulationDone
+		}()
+
+		logger.Info(
+			"Simulation subsystem enabled",
+			"mode", "simulation",
+			"worker_id", simulationCfg.WorkerID,
+			"execution_enabled", false,
+		)
+	} else {
+		logger.Info("Simulation subsystem disabled")
+	}
 
 	server := &http.Server{
 		Addr:              "127.0.0.1:8080",
