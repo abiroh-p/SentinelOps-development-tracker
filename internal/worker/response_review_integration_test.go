@@ -486,6 +486,7 @@ func TestResponseReviewIntegration(t *testing.T) {
 			approved.Plan.ID,
 			approved.Version,
 		)
+		verifySimulationWorkerLifecycle(t, ctx, pool, approved.Plan.ID, approved.Version)
 
 		// Version 1 is no longer valid.
 		_, err = repository.Review(ctx, req, reviewer)
