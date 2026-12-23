@@ -1,0 +1,27 @@
+schema_version: "1.0"
+inventory_version: "lab-v1"
+
+assets:
+  - id: payment-api-demo
+
+    cluster_id: sentinelops-lab
+    namespace: payments
+    pod_uid: demo-pod-001
+    container_name: payment-api
+
+    criticality: critical
+    privileged: "yes"
+    public_exposure: "yes"
+    sensitive_data: "yes"
+
+  - id: development-api-demo
+
+    cluster_id: sentinelops-lab
+    namespace: development
+    pod_uid: demo-dev-pod-001
+    container_name: development-api
+
+    criticality: low
+    privileged: "no"
+    public_exposure: "no"
+    sensitive_data: "no"

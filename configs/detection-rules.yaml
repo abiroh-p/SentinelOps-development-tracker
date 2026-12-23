@@ -1,0 +1,82 @@
+schema_version: "1.0"
+
+rules:
+  - id: SOP-001
+    version: "1.0"
+    name: Unexpected shell execution
+
+    description: >
+      A shell executed inside the monitored
+      payment application container.
+
+    severity: high
+
+    conditions:
+      - field: category
+        operator: eq
+        values:
+          - process
+
+      - field: action
+        operator: eq
+        values:
+          - exec
+
+      - field: outcome
+        operator: eq
+        values:
+          - allowed
+
+      - field: workload.namespace
+        operator: eq
+        values:
+          - payments
+
+      - field: workload.container_name
+        operator: eq
+        values:
+          - payment-api
+
+      - field: resource.basename
+        operator: in
+        values:
+          - sh
+          - bash
+          - dash
+          - ash
+          - zsh
+          - ksh
+
+
+  - id: SOP-002
+    version: "1.0"
+    name: Sensitive shadow file read
+
+    description: >
+      A monitored container attempted to read
+      the Linux shadow password file.
+
+    severity: high
+
+    conditions:
+      - field: category
+        operator: eq
+        values:
+          - file
+
+      - field: action
+        operator: eq
+        values:
+          - read
+
+      - field: resource
+        operator: eq
+        values:
+          - /etc/shadow
+
+      - field: workload.namespace
+        operator: eq
+        values:
+          - payments
+
+

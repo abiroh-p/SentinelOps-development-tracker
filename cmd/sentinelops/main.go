@@ -4,16 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/abiroh-p/SentinelOps-development-tracker/internal/api"
+	"github.com/abiroh-p/SentinelOps-development-tracker/internal/asset"
+	"github.com/abiroh-p/SentinelOps-development-tracker/internal/detection/rules"
+	"github.com/abiroh-p/SentinelOps-development-tracker/internal/normalization"
+	"github.com/abiroh-p/SentinelOps-development-tracker/internal/storage/postgres"
+	"github.com/abiroh-p/SentinelOps-development-tracker/internal/worker"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
-
-	"github.com/abiroh-p/SentinelOps-development-tracker/internal/api"
-	"github.com/abiroh-p/SentinelOps-development-tracker/internal/normalization"
-	"github.com/abiroh-p/SentinelOps-development-tracker/internal/storage/postgres"
 )
 
 func main() {
@@ -65,6 +67,63 @@ func run(logger *slog.Logger) error {
 	defer pool.Close()
 
 	logger.Info("Database connection established")
+
+	ruleFile := os.Getenv("SENTINELOPS_RULE_FILE")
+
+	if ruleFile == "" {
+		ruleFile = "configs/detection-rules.yaml"
+	}
+
+	detectionEngine, err := rules.LoadFile(ruleFile)
+
+	if err != nil {
+		return fmt.Errorf(
+			"initialize detection engine: %w", err,
+		)
+	}
+
+	logger.Info("Detection rules loaded")
+	inventoryFile := os.Getenv(
+		"SENTINELOPS_ASSET_FILE",
+	)
+
+	if inventoryFile == "" {
+		inventoryFile = "configs/asset-inventory.yaml"
+	}
+
+	assetRegistry, err := asset.LoadFile(
+		inventoryFile,
+	)
+
+	if err != nil {
+		return fmt.Errorf(
+			"initialize asset inventory: %w", err,
+		)
+	}
+
+	logger.Info("Asset inventory loaded")
+
+	detectionWorker := worker.NewDetectionWorker(
+		pool,
+		detectionEngine,
+		assetRegistry,
+		logger,
+	)
+
+	workerCtx, stopWorker := context.WithCancel(ctx)
+
+	workerDone := make(chan struct{})
+
+	go func() {
+		defer close(workerDone)
+
+		detectionWorker.Run(workerCtx)
+	}()
+
+	defer func() {
+		stopWorker()
+		<-workerDone
+	}()
 
 	repository := postgres.NewEventRepository(pool)
 
