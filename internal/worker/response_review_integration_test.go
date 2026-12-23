@@ -453,6 +453,8 @@ func TestResponseReviewIntegration(t *testing.T) {
 		repository := newRepo(t, "1.0")
 		plan := newPlan(t, repository)
 
+		verifySimulationEnqueueDenied(t, ctx, pool, plan)
+
 		duplicate := newPlan(t, repository)
 
 		if duplicate.Plan.ID != plan.Plan.ID {
@@ -475,6 +477,15 @@ func TestResponseReviewIntegration(t *testing.T) {
 		}
 
 		checkReviewed(t, approved, response.StatusApproved)
+
+		verifySimulationJobEnqueue(t, ctx, pool, approved)
+		verifySimulationLeaseLifecycle(
+			t,
+			ctx,
+			pool,
+			approved.Plan.ID,
+			approved.Version,
+		)
 
 		// Version 1 is no longer valid.
 		_, err = repository.Review(ctx, req, reviewer)
