@@ -1,0 +1,10 @@
+# Secrets
+.env
+.env.local
+
+# Test artifacts
+coverage.out
+coverage.html
+
+# Build output
+bin/

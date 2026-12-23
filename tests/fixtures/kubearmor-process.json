@@ -1,0 +1,16 @@
+{
+  "event_id": "ka-demo-001",
+  "timestamp": "2026-12-23T00:00:00Z",
+  "namespace": "payments",
+  "pod_name": "payment-api-demo",
+  "pod_uid": "demo-pod-001",
+  "container_name": "payment-api",
+  "node_name": "worker-01",
+  "operation": "Process",
+  "action": "exec",
+  "resource": "/bin/sh",
+  "severity": "High",
+  "result": "Passed",
+  "message": "Unexpected shell execution",
+  "parent_process": "/usr/bin/python3"
+}

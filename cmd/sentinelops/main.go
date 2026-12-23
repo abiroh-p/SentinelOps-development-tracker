@@ -1,63 +1,134 @@
 package main
 
 import (
-	"encoding/json"
+	"context"
+	"errors"
+	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
-	"github.com/abiroh-p/SentinelOps-development-tracker/internal/event"
+	"github.com/abiroh-p/SentinelOps-development-tracker/internal/api"
+	"github.com/abiroh-p/SentinelOps-development-tracker/internal/normalization"
+	"github.com/abiroh-p/SentinelOps-development-tracker/internal/storage/postgres"
 )
 
 func main() {
 	logger := slog.New(
-		slog.NewJSONHandler(os.Stderr, nil),
+		slog.NewJSONHandler(os.Stdout, nil),
 	)
 
-	logger.Info("SentinelOps starting")
-
-	now := time.Now().UTC()
-
-	e := event.Event{
-		ID:            "evt-demo-001",
-		SchemaVersion: "1.0",
-		Timestamp:     now,
-		IngestedAt:    now,
-
-		Source:   "kubearmor",
-		Category: event.CategoryProcess,
-		Severity: event.SeverityHigh,
-
-		ClusterID: "sentinelops-lab",
-
-		Workload: &event.Workload{
-			Namespace:     "payments",
-			PodName:       "payment-api-demo",
-			ContainerName: "payment-api",
-		},
-
-		Action:   "exec",
-		Outcome:  event.OutcomeAllowed,
-		Resource: "/bin/sh",
-		Message:  "Unexpected shell execution",
-
-		Attributes: map[string]string{
-			"parent_process": "/usr/bin/python3",
-		},
-	}
-
-	if err := e.Validate(); err != nil {
-		logger.Error("Event validation failed",
+	if err := run(logger); err != nil {
+		logger.Error(
+			"SentinelOps failed",
 			"error", err,
 		)
+
 		os.Exit(1)
 	}
+}
 
-	encoder := json.NewEncoder(os.Stdout)
-	encoder.SetIndent("", "  ")
+func run(logger *slog.Logger) error {
+	ctx, stop := signal.NotifyContext(
+		context.Background(),
+		os.Interrupt,
+		syscall.SIGTERM,
+	)
 
-	if err := encoder.Encode(e); err != nil {
-		logger.Error("Failed to encode event", "error", err)
-		os.Exit(1)
+	defer stop()
+
+	databaseURL := os.Getenv("DATABASE_URL")
+
+	if databaseURL == "" {
+		return fmt.Errorf("DATABASE_URL is required")
 	}
+
+	startupCtx, cancel := context.WithTimeout(
+		ctx,
+		5*time.Second,
+	)
+
+	pool, err := postgres.NewPool(
+		startupCtx,
+		databaseURL,
+	)
+
+	cancel()
+
+	if err != nil {
+		return fmt.Errorf("database initialization failed")
+	}
+
+	defer pool.Close()
+
+	logger.Info("Database connection established")
+
+	repository := postgres.NewEventRepository(pool)
+
+	normalizer := &normalization.KubeArmorNormalizer{
+		ClusterID: "sentinelops-lab",
+	}
+
+	application := api.NewServer(
+		logger,
+		normalizer,
+		repository,
+		pool.Ping,
+	)
+
+	server := &http.Server{
+		Addr:              "127.0.0.1:8080",
+		Handler:           application.Routes(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+	}
+
+	serverErrors := make(chan error, 1)
+
+	go func() {
+		logger.Info(
+			"SentinelOps API starting",
+			"address", server.Addr,
+		)
+
+		serverErrors <- server.ListenAndServe()
+	}()
+
+	select {
+	case err := <-serverErrors:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+
+		return nil
+
+	case <-ctx.Done():
+		logger.Info("Shutdown signal received")
+	}
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(
+		context.Background(),
+		15*time.Second,
+	)
+
+	defer shutdownCancel()
+
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		_ = server.Close()
+
+		return fmt.Errorf(
+			"graceful shutdown failed: %w",
+			err,
+		)
+	}
+
+	logger.Info("SentinelOps stopped gracefully")
+
+	return nil
 }
