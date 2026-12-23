@@ -126,3 +126,7 @@ func (r *Registry) Resolve(e event.Event) Resolution {
 
 	return result
 }
+
+func (r *Registry) Version() string {
+	return r.version
+}

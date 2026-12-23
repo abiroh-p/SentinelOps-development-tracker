@@ -212,3 +212,7 @@ func Assess(
 
 	return result, nil
 }
+
+func LevelForScore(score int) string {
+	return riskLevel(score)
+}
