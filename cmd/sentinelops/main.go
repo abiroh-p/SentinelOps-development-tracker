@@ -8,6 +8,8 @@ import (
 	"github.com/abiroh-p/SentinelOps-development-tracker/internal/asset"
 	"github.com/abiroh-p/SentinelOps-development-tracker/internal/detection/rules"
 	"github.com/abiroh-p/SentinelOps-development-tracker/internal/normalization"
+	"github.com/abiroh-p/SentinelOps-development-tracker/internal/policy"
+	"github.com/abiroh-p/SentinelOps-development-tracker/internal/risk"
 	"github.com/abiroh-p/SentinelOps-development-tracker/internal/storage/postgres"
 	"github.com/abiroh-p/SentinelOps-development-tracker/internal/worker"
 	"log/slog"
@@ -137,10 +139,98 @@ func run(logger *slog.Logger) error {
 		repository,
 		pool.Ping,
 	)
+	incidentRepository := postgres.NewIncidentRepository(pool)
+
+	incidentHandler, err := api.NewIncidentHandler(
+		incidentRepository,
+		os.Getenv("SENTINELOPS_ADMIN_TOKEN"),
+		risk.ModelVersion,
+		assetRegistry.Version(),
+	)
+
+	if err != nil {
+		return fmt.Errorf(
+			"initialize incident API: %w", err,
+		)
+	}
+
+	incidentRoutes := incidentHandler.Routes()
+
+	responsePolicy, err := policy.NewEngine(
+		policy.Config{
+			Version: "1.0",
+			MinRisk: 75,
+			AllowedScopes: []policy.Scope{
+				{
+					ClusterID: "sentinelops-lab",
+					Namespace: "payments",
+				},
+			},
+		},
+	)
+
+	if err != nil {
+		return fmt.Errorf(
+			"initialize response policy: %w", err,
+		)
+	}
+
+	responseRepository, err := postgres.NewResponseRepository(
+		pool,
+		responsePolicy,
+		risk.ModelVersion,
+		assetRegistry.Version(),
+	)
+
+	if err != nil {
+		return fmt.Errorf(
+			"initialize response repository: %w", err,
+		)
+	}
+
+	responseHandler, err := api.NewResponseHandler(
+		responseRepository,
+		os.Getenv("SENTINELOPS_ADMIN_TOKEN"),
+	)
+
+	if err != nil {
+		return fmt.Errorf(
+			"initialize response API: %w", err,
+		)
+	}
+
+	responseRoutes := responseHandler.Routes()
+
+	mux := http.NewServeMux()
+
+	mux.Handle(
+		"/api/v1/incidents/{id}/response-plans",
+		responseRoutes,
+	)
+
+	mux.Handle(
+		"/api/v1/response-plans/",
+		responseRoutes,
+	)
+
+	mux.Handle(
+		"/api/v1/incidents",
+		incidentRoutes,
+	)
+
+	mux.Handle(
+		"/api/v1/incidents/",
+		incidentRoutes,
+	)
+
+	mux.Handle(
+		"/",
+		application.Routes(),
+	)
 
 	server := &http.Server{
 		Addr:              "127.0.0.1:8080",
-		Handler:           application.Routes(),
+		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
