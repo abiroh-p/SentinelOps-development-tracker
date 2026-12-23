@@ -373,4 +373,32 @@ func verifySimulationWorkerLifecycle(
 	}
 
 	t.Log("PASS: background worker completes simulation job")
+
+	entries, err := repository.ListAudit(ctx, jobID)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	expectedActions := []string{
+		"queued",
+		"claimed",
+		"simulated",
+	}
+
+	if len(entries) != len(expectedActions) {
+		t.Fatalf("unexpected audit count: %d", len(entries))
+	}
+
+	for i, entry := range entries {
+		if entry.Action != expectedActions[i] ||
+			entry.JobVersion != int64(i+1) ||
+			entry.JobID != jobID {
+
+			t.Fatalf("unexpected audit entry: %+v", entry)
+		}
+	}
+
+	t.Log("PASS: simulation audit repository verified")
+
 }
