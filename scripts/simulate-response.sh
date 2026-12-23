@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 BASE_URL="http://127.0.0.1:8080"
-FIXTURE="tests/fixtures/kubearmor-process.json"
+FIXTURE="${SENTINELOPS_SIMULATION_FIXTURE:-tests/fixtures/kubearmor-process.json}"
 
 : "${SENTINELOPS_ADMIN_TOKEN:?Load the admin token from .env first}"
 

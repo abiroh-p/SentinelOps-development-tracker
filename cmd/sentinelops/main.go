@@ -103,7 +103,10 @@ func run(logger *slog.Logger) error {
 		)
 	}
 
-	logger.Info("Asset inventory loaded")
+	logger.Info(
+		"Asset inventory loaded",
+		"inventory_version", assetRegistry.Version(),
+	)
 
 	detectionWorker := worker.NewDetectionWorker(
 		pool,
