@@ -1,0 +1,27 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: target-baseline
+  namespace: containment-test
+spec:
+  endpointSelector:
+    matchLabels:
+      sentinelops-lab-role: target
+
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            sentinelops-lab-role: probe
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            sentinelops-lab-role: peer
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP

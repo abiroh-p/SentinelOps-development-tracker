@@ -1,0 +1,110 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: containment-test
+  labels:
+    sentinelops.io/purpose: containment-test
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test-content
+  namespace: containment-test
+data:
+  index.html: "SentinelOps containment lab"
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: containment-target
+  namespace: containment-test
+  labels:
+    sentinelops-lab-role: target
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: server
+      image: busybox:1.37.0
+      command: ["httpd", "-f", "-p", "8080", "-h", "/www"]
+      ports:
+        - containerPort: 8080
+      volumeMounts:
+        - name: content
+          mountPath: /www
+          readOnly: true
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+  volumes:
+    - name: content
+      configMap:
+        name: test-content
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: containment-peer
+  namespace: containment-test
+  labels:
+    sentinelops-lab-role: peer
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: server
+      image: busybox:1.37.0
+      command: ["httpd", "-f", "-p", "8080", "-h", "/www"]
+      ports:
+        - containerPort: 8080
+      volumeMounts:
+        - name: content
+          mountPath: /www
+          readOnly: true
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+  volumes:
+    - name: content
+      configMap:
+        name: test-content
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: containment-probe
+  namespace: containment-test
+  labels:
+    sentinelops-lab-role: probe
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: probe
+      image: busybox:1.37.0
+      command: ["sleep", "36000"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]

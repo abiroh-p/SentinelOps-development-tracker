@@ -1,0 +1,17 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: sentinelops-test-quarantine
+  namespace: containment-test
+spec:
+  endpointSelector:
+    matchLabels:
+      sentinelops-lab-role: target
+
+  ingressDeny:
+    - fromEntities:
+        - all
+
+  egressDeny:
+    - toEntities:
+        - all
