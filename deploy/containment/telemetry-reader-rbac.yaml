@@ -1,0 +1,56 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sentinelops-telemetry-reader
+  namespace: runtime-test
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: sentinelops-telemetry-reader
+  namespace: runtime-test
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    resourceNames: ["runtime-probe"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: sentinelops-telemetry-reader
+  namespace: runtime-test
+subjects:
+  - kind: ServiceAccount
+    name: sentinelops-telemetry-reader
+    namespace: runtime-test
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: sentinelops-telemetry-reader
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: sentinelops-telemetry-reader-namespaces
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    resourceNames:
+      - kube-system
+      - runtime-test
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: sentinelops-telemetry-reader-namespaces
+subjects:
+  - kind: ServiceAccount
+    name: sentinelops-telemetry-reader
+    namespace: runtime-test
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: sentinelops-telemetry-reader-namespaces
