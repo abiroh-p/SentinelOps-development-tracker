@@ -22,6 +22,20 @@ CLUSTER_UID="$(cat "$DIR/cluster.uid")"
 EVIDENCE="$(mktemp -d "$DIR/native-stream-test.XXXXXX")"
 
 MARKER="SENTINELOPS_LIVE_STREAM_$(date +%s%N)"
+SHELL_MARKER="${MARKER}_SHELL"
+SHELL_PROBE="${SENTINELOPS_LIVE_SHELL_PROBE:-false}"
+
+case "$SHELL_PROBE" in
+  true|false) ;;
+  *)
+    echo "FAIL: invalid shell probe configuration"
+    exit 1
+    ;;
+esac
+
+if [ "$SHELL_PROBE" = true ]; then
+  echo "Shell marker: $SHELL_MARKER"
+fi
 
 FORWARD_PID=""
 PROBE_PID=""
@@ -105,6 +119,12 @@ echo "=== GENERATE RUNTIME ACTIVITY ==="
     timeout 8s "${KUBE[@]}" -n runtime-test \
       exec runtime-probe -- \
       /bin/cat /etc/hostname
+
+    if [ "$SHELL_PROBE" = true ]; then
+      timeout 8s "${KUBE[@]}" -n runtime-test \
+        exec runtime-probe -- \
+        /bin/sh -c 'printf "%s\n" "$1"' sentinelops "$SHELL_MARKER"
+    fi
 
     sleep 2
   done

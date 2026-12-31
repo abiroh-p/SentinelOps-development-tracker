@@ -97,38 +97,11 @@ func (c *Controller) Simulate(
 		)
 	}
 
-	if record.Version != req.ExpectedVersion {
-		return empty, response.ErrVersionConflict
-	}
-
-	// Gate 2: verify the recorded approval.
-	if record.Status != response.StatusApproved {
-		return empty, ErrPlanNotApproved
-	}
-
-	if record.ReviewedBy == nil ||
-		strings.TrimSpace(*record.ReviewedBy) == "" ||
-		record.ReviewedAt == nil ||
-		record.ReviewReason == nil ||
-		strings.TrimSpace(*record.ReviewReason) == "" {
-
-		return empty, ErrInvalidPlan
+	if err := ValidateApprovedPlan(req, record); err != nil {
+		return empty, err
 	}
 
 	plan := record.Plan
-
-	// Gate 3: enforce dry-run restrictions.
-	if plan.ID != req.PlanID ||
-		plan.IncidentID == "" ||
-		plan.IncidentVersion < 1 ||
-		plan.PolicyVersion == "" ||
-		plan.Mode != "dry_run" ||
-		plan.ExecutionAllowed ||
-		!plan.RequiresApproval ||
-		plan.Action != policy.ActionIsolatePod {
-
-		return empty, ErrInvalidPlan
-	}
 
 	// Gate 4: revalidate the incident and current policy.
 	preview, err := c.planner.Preview(

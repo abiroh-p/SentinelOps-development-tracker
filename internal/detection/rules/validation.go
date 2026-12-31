@@ -23,7 +23,8 @@ func supportedField(field string) bool {
 		return true
 
 	default:
-		return false
+		_, supported := nativeAttributeKey(field)
+		return supported
 	}
 }
 

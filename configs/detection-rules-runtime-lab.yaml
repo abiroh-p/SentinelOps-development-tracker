@@ -1,0 +1,219 @@
+schema_version: "1.0"
+
+rules:
+  - id: SOP-001
+    version: "1.0"
+    name: Unexpected shell execution
+
+    description: >
+      A shell executed inside the monitored
+      payment application container.
+
+    severity: high
+
+    conditions:
+      - field: category
+        operator: eq
+        values:
+          - process
+
+      - field: action
+        operator: eq
+        values:
+          - exec
+
+      - field: outcome
+        operator: eq
+        values:
+          - allowed
+
+      - field: workload.namespace
+        operator: eq
+        values:
+          - payments
+
+      - field: workload.container_name
+        operator: eq
+        values:
+          - payment-api
+
+      - field: resource.basename
+        operator: in
+        values:
+          - sh
+          - bash
+          - dash
+          - ash
+          - zsh
+          - ksh
+
+
+  - id: SOP-002
+    version: "1.0"
+    name: Sensitive shadow file read
+
+    description: >
+      A monitored container attempted to read
+      the Linux shadow password file.
+
+    severity: high
+
+    conditions:
+      - field: category
+        operator: eq
+        values:
+          - file
+
+      - field: action
+        operator: eq
+        values:
+          - read
+
+      - field: resource
+        operator: eq
+        values:
+          - /etc/shadow
+
+      - field: workload.namespace
+        operator: eq
+        values:
+          - payments
+
+
+
+  - id: RT-LAB-001
+    version: "1.0"
+    name: Runtime file audit policy observed
+
+    description: >
+      The controlled SentinelOps hostname file audit policy
+      produced a native KubeArmor alert. This is a laboratory
+      validation finding, not evidence of workload compromise.
+
+    severity: low
+
+    conditions:
+      - field: source
+        operator: eq
+        values: [kubearmor-native]
+
+      - field: cluster_id
+        operator: eq
+        values: [sentinelops-containment]
+
+      - field: workload.namespace
+        operator: eq
+        values: [runtime-test]
+
+      - field: workload.pod_name
+        operator: eq
+        values: [runtime-probe]
+
+      - field: workload.container_name
+        operator: eq
+        values: [probe]
+
+      - field: attributes.provenance
+        operator: eq
+        values: [native_runtime]
+
+      - field: attributes.identity_status
+        operator: eq
+        values: [current_container_match]
+
+      - field: attributes.sensor_authentication
+        operator: eq
+        values: [unverified]
+
+      - field: attributes.source_stream
+        operator: eq
+        values: [alerts]
+
+      - field: attributes.policy_name
+        operator: eq
+        values: [sentinelops-audit-hostname-read]
+
+      - field: attributes.policy_action
+        operator: eq
+        values: [Audit]
+
+      - field: category
+        operator: eq
+        values: [file]
+
+      - field: action
+        operator: eq
+        values: [open_read]
+
+      - field: resource
+        operator: eq
+        values: [/etc/hostname]
+
+      - field: outcome
+        operator: eq
+        values: [allowed]
+
+  - id: RT-LAB-002
+    version: "1.0"
+    name: Shell execution observed in runtime lab
+
+    description: >
+      A native process observation reports shell execution
+      in the isolated runtime test workload. This finding
+      validates process detection and does not establish
+      malicious activity.
+
+    severity: low
+
+    conditions:
+      - field: source
+        operator: eq
+        values: [kubearmor-native]
+
+      - field: cluster_id
+        operator: eq
+        values: [sentinelops-containment]
+
+      - field: workload.namespace
+        operator: eq
+        values: [runtime-test]
+
+      - field: workload.pod_name
+        operator: eq
+        values: [runtime-probe]
+
+      - field: workload.container_name
+        operator: eq
+        values: [probe]
+
+      - field: attributes.provenance
+        operator: eq
+        values: [native_runtime]
+
+      - field: attributes.identity_status
+        operator: eq
+        values: [current_container_match]
+
+      - field: attributes.sensor_authentication
+        operator: eq
+        values: [unverified]
+
+      - field: attributes.source_stream
+        operator: eq
+        values: [logs]
+
+      - field: category
+        operator: eq
+        values: [process]
+
+      - field: action
+        operator: eq
+        values: [exec]
+
+      - field: resource.basename
+        operator: in
+        values: [sh, bash, dash, ash, zsh, ksh]
+
+      - field: outcome
+        operator: eq
+        values: [allowed]

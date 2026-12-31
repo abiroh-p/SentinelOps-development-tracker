@@ -68,12 +68,13 @@ func insertRiskAssessment(
             provisional,
             asset_context,
             factors,
-            missing_context
+            missing_context,
+            runtime_asset_snapshot_id
         )
         VALUES (
             $1, $2, $3, NULLIF($4::text, ''),
             $5, $6, $7, $8, $9, $10,
-            $11::jsonb, $12::jsonb, $13::jsonb
+            $11::jsonb, $12::jsonb, $13::jsonb, NULLIF($14::text, '')
         )
         ON CONFLICT (
             finding_id,
@@ -98,6 +99,7 @@ func insertRiskAssessment(
 		string(contextJSON),
 		string(factorsJSON),
 		string(missingJSON),
+		resolution.RuntimeAssetSnapshotID,
 	)
 
 	if err != nil {

@@ -14,6 +14,8 @@ type Registry struct {
 }
 
 type Resolution struct {
+	RuntimeAssetSnapshotID string
+
 	AssetID          string
 	InventoryVersion string
 	Matched          bool

@@ -1,0 +1,26 @@
+apiVersion: operator.kubearmor.com/v1
+kind: KubeArmorConfig
+metadata:
+  name: kubearmorconfig-default
+  namespace: kubearmor
+
+spec:
+  defaultCapabilitiesPosture: audit
+  defaultFilePosture: audit
+  defaultNetworkPosture: audit
+
+  defaultVisibility: none
+
+  enableStdOutLogs: true
+  enableStdOutAlerts: true
+
+  recommendedPolicies:
+    enable: false
+
+  kubearmorImage:
+    image: kubearmor/kubearmor:v1.7.5
+    imagePullPolicy: IfNotPresent
+
+  kubearmorInitImage:
+    image: kubearmor/kubearmor-init:v1.7.5
+    imagePullPolicy: IfNotPresent

@@ -63,7 +63,15 @@ func resolveField(
 		return e.Workload.ContainerName, true
 
 	default:
-		return "", false
+		key, supported := nativeAttributeKey(field)
+
+		if !supported {
+			return "", false
+		}
+
+		value, exists := e.Attributes[key]
+
+		return value, exists && value != ""
 	}
 }
 

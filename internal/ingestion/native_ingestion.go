@@ -56,11 +56,16 @@ const (
 )
 
 type NativeIngestReceipt struct {
+	AssetContextStatus NativeAssetContextStatus `json:"asset_context_status,omitempty"`
+
 	EventID string             `json:"event_id"`
 	Status  NativeIngestStatus `json:"status"`
 }
 
 type NativeIngestionService struct {
+	assetDiscoverer      NativeAssetDiscoverer
+	contextualRepository ContextualNativeEventRepository
+
 	normalizer NativeEventNormalizer
 	repository storage.EventRepository
 	scope      NativeIngestionScope
@@ -139,7 +144,7 @@ func (s *NativeIngestionService) Ingest(
 		return empty, err
 	}
 
-	inserted, err := s.repository.Save(
+	inserted, contextStatus, err := s.persistNativeEvent(
 		ctx,
 		normalized,
 	)
@@ -159,8 +164,9 @@ func (s *NativeIngestionService) Ingest(
 	}
 
 	return NativeIngestReceipt{
-		EventID: normalized.ID,
-		Status:  status,
+		EventID:            normalized.ID,
+		AssetContextStatus: contextStatus,
+		Status:             status,
 	}, nil
 }
 

@@ -57,6 +57,25 @@ func run() error {
 		"process newline-delimited native events continuously",
 	)
 
+	assetMode := os.Getenv(
+		"SENTINELOPS_NATIVE_ASSET_ENRICHMENT",
+	)
+
+	if assetMode != "" &&
+		assetMode != "true" &&
+		assetMode != "false" {
+
+		return errors.New(
+			"invalid native asset enrichment configuration",
+		)
+	}
+
+	assetEnrichment := flag.Bool(
+		"asset-enrichment",
+		assetMode == "true",
+		"enable verified runtime asset enrichment",
+	)
+
 	flag.Parse()
 
 	if !*allowLocalLab {
@@ -171,16 +190,46 @@ func run() error {
 
 	repository := postgres.NewEventRepository(pool)
 
-	service, err := ingestion.NewNativeIngestionService(
-		normalizer,
-		repository,
-		ingestion.NativeIngestionScope{
-			ClusterID:  *clusterID,
-			ClusterUID: *clusterUID,
-			Namespace:  *namespace,
-			PodName:    *podName,
-		},
-	)
+	scope := ingestion.NativeIngestionScope{
+		ClusterID:  *clusterID,
+		ClusterUID: *clusterUID,
+		Namespace:  *namespace,
+		PodName:    *podName,
+	}
+
+	var service *ingestion.NativeIngestionService
+
+	if *assetEnrichment {
+
+		if _, err := pool.Exec(
+			setupCtx,
+			`SELECT e.runtime_asset_snapshot_id, s.id
+             FROM security_events e
+             LEFT JOIN runtime_asset_snapshots s
+                ON s.id = e.runtime_asset_snapshot_id
+             LIMIT 0`,
+		); err != nil {
+
+			return errors.New(
+				"asset enrichment database migration required",
+			)
+		}
+
+		service, err = ingestion.NewContextualNativeIngestionService(
+			normalizer,
+			repository,
+			scope,
+			verifier,
+		)
+
+	} else {
+
+		service, err = ingestion.NewNativeIngestionService(
+			normalizer,
+			repository,
+			scope,
+		)
+	}
 
 	if err != nil {
 		return err

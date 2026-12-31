@@ -1,0 +1,38 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: runtime-test
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    kubearmor-visibility: process,file,network
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: runtime-probe
+  namespace: runtime-test
+  labels:
+    app: runtime-probe
+  annotations:
+    kubearmor-visibility: process,file,network
+spec:
+  automountServiceAccountToken: false
+
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+
+  containers:
+    - name: probe
+      image: busybox:1.37.0
+      command: ["sleep", "36000"]
+
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]

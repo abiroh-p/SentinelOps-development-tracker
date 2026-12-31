@@ -139,7 +139,45 @@ func (w *DetectionWorker) ProcessOne(
 
 	savepoint, err := tx.Begin(ctx)
 
-	resolution := w.registry.Resolve(securityEvent)
+	if err != nil {
+		return false, fmt.Errorf(
+			"create detection savepoint: %w", err,
+		)
+	}
+
+	var resolution asset.Resolution
+
+	if len(findings) > 0 {
+
+		resolution, err = resolveEventAssetContext(
+			ctx,
+			savepoint,
+			securityEvent,
+			w.registry,
+		)
+
+		if err != nil {
+
+			if rollbackErr := savepoint.Rollback(ctx); rollbackErr != nil {
+				return false, fmt.Errorf(
+					"rollback asset resolution savepoint: %w",
+					rollbackErr,
+				)
+			}
+
+			w.logger.Warn(
+				"Asset context database lookup failed",
+				"event_id", eventID,
+			)
+
+			return w.scheduleRetry(
+				ctx,
+				tx,
+				eventID,
+				attempts,
+			)
+		}
+	}
 
 	scored := make(
 		[]scoredFinding,
@@ -148,6 +186,7 @@ func (w *DetectionWorker) ProcessOne(
 	)
 
 	for _, finding := range findings {
+
 		assessment, err := risk.Assess(
 			finding,
 			securityEvent,
@@ -155,6 +194,14 @@ func (w *DetectionWorker) ProcessOne(
 		)
 
 		if err != nil {
+
+			if rollbackErr := savepoint.Rollback(ctx); rollbackErr != nil {
+				return false, fmt.Errorf(
+					"rollback risk assessment savepoint: %w",
+					rollbackErr,
+				)
+			}
+
 			return w.failJob(
 				ctx,
 				tx,
@@ -169,12 +216,6 @@ func (w *DetectionWorker) ProcessOne(
 				finding:    finding,
 				assessment: assessment,
 			},
-		)
-	}
-
-	if err != nil {
-		return false, fmt.Errorf(
-			"create detection savepoint: %w", err,
 		)
 	}
 

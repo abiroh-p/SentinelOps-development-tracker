@@ -1,0 +1,23 @@
+apiVersion: security.kubearmor.com/v1
+kind: KubeArmorPolicy
+metadata:
+  name: sentinelops-audit-hostname-read
+  namespace: runtime-test
+spec:
+  selector:
+    matchLabels:
+      app: runtime-probe
+
+  severity: 2
+
+  tags:
+    - sentinelops-lab
+    - file-access
+
+  message: SentinelOps controlled file-access audit test
+
+  file:
+    matchPaths:
+      - path: /etc/hostname
+
+  action: Audit
